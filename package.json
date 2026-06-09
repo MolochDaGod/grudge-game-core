@@ -34,7 +34,8 @@
   },
   "files": ["dist"],
   "scripts": {
-    "build": "vite build && tsc --emitDeclarationOnly",
+"build": "vite build",
+    "build:full": "vite build && tsc --emitDeclarationOnly",
     "dev": "vite build --watch",
     "typecheck": "tsc --noEmit",
     "clean": "rimraf dist"
