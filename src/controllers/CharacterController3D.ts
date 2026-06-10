@@ -14,6 +14,7 @@ import type {
   AnimState, ControlMode, MovementState, PhysicsConfig, PhysicsCallbacks,
   CharacterController3DConfig, TerrainHeightFn, LoadedModel,
 } from '../types/index.js';
+import { MODE_CYCLE, MODE_CONFIGS } from '../types/index.js';
 
 const DEFAULT_PHYSICS: PhysicsConfig = {
   gravity: -30, jumpForce: 12, doubleJump: false,
@@ -145,7 +146,16 @@ export class CharacterController3D {
   private setupInputListeners(): void {
     window.addEventListener('keydown', (e) => {
       this.keys.add(e.key.toLowerCase());
-      if (e.key === 'Tab') { e.preventDefault(); this.mode = this.mode === 'harvest' ? 'combat' : 'harvest'; }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const prev = this.mode;
+        const idx = MODE_CYCLE.indexOf(this.mode);
+        this.mode = MODE_CYCLE[(idx + 1) % MODE_CYCLE.length];
+        // Update camera offset for the new mode
+        const cfg = MODE_CONFIGS[this.mode];
+        this.cameraOffset.set(cfg.cameraOffset.x, cfg.cameraOffset.y, cfg.cameraOffset.z);
+        this.callbacks.onModeChange?.(prev, this.mode);
+      }
     });
     window.addEventListener('keyup', (e) => { this.keys.delete(e.key.toLowerCase()); });
     window.addEventListener('mousedown', (e) => { if (e.button === 0) this.mouseDown = true; });
@@ -187,7 +197,8 @@ export class CharacterController3D {
     const moveDir = this.direction.clone();
     moveDir.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.cameraYaw);
     const speedMult = CharacterController3D.SPEED_MULT[this.movementState];
-    this.velocity.lerp(moveDir.multiplyScalar(this.baseMoveSpeed * speedMult), dt * 5);
+    const modeMult = MODE_CONFIGS[this.mode].speedMultiplier;
+    this.velocity.lerp(moveDir.multiplyScalar(this.baseMoveSpeed * speedMult * modeMult), dt * 5);
     this.model.position.x += this.velocity.x * dt;
     this.model.position.z += this.velocity.z * dt;
 
@@ -256,12 +267,14 @@ export class CharacterController3D {
 
     this.model.position.y += this.verticalVelocity * dt;
 
-    // Character rotation
-    if (this.mode === 'harvest' && moving) {
+    // Character rotation — mode-dependent
+    if (this.mode === 'combat') {
+      // Combat: face mouse/target direction
+      this.model.rotation.y = this.cameraYaw + Math.PI;
+    } else if ((this.mode === 'harvest' || this.mode === 'build') && moving) {
+      // Harvest + Build: face movement direction
       const targetAngle = Math.atan2(this.velocity.x, this.velocity.z);
       this.model.rotation.y = THREE.MathUtils.lerp(this.model.rotation.y, targetAngle, dt * 8);
-    } else if (this.mode === 'combat') {
-      this.model.rotation.y = this.cameraYaw + Math.PI;
     }
 
     // Camera follow

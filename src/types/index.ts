@@ -5,7 +5,33 @@ import type * as THREE from 'three';
 
 // ── Character Controller ─────────────────────────────────────────────────────
 
-export type ControlMode = 'harvest' | 'combat';
+export type ControlMode = 'harvest' | 'combat' | 'build';
+
+/** Per-mode configuration for camera, hotbar, and cursor behavior */
+export interface ModeConfig {
+  /** Camera offset from player (build mode is higher/more top-down) */
+  cameraOffset: { x: number; y: number; z: number };
+  /** Movement speed multiplier (build mode is slower) */
+  speedMultiplier: number;
+  /** Cursor style hint for the renderer */
+  cursor: 'default' | 'crosshair' | 'cell';
+  /** Color accent for the mode indicator */
+  color: string;
+  /** Icon label for the mode indicator */
+  icon: string;
+  /** Display label */
+  label: string;
+}
+
+/** Cycle order for Tab key */
+export const MODE_CYCLE: ControlMode[] = ['harvest', 'combat', 'build'];
+
+/** Default config per mode */
+export const MODE_CONFIGS: Record<ControlMode, ModeConfig> = {
+  combat:  { cameraOffset: { x: 0, y: 15, z: 25 }, speedMultiplier: 1.0, cursor: 'crosshair', color: '#ef4444', icon: '⚔', label: 'Combat' },
+  harvest: { cameraOffset: { x: 0, y: 15, z: 25 }, speedMultiplier: 1.0, cursor: 'default',   color: '#22c55e', icon: '🌿', label: 'Harvest' },
+  build:   { cameraOffset: { x: 0, y: 30, z: 35 }, speedMultiplier: 0.6, cursor: 'cell',      color: '#3b82f6', icon: '🔨', label: 'Build' },
+};
 
 export type MovementState =
   | 'ground'
@@ -36,6 +62,7 @@ export interface PhysicsCallbacks {
   onDrownDamage?: (damage: number) => void;
   onMovementStateChange?: (prev: MovementState, next: MovementState) => void;
   onOxygenChange?: (oxygen: number, max: number) => void;
+  onModeChange?: (prev: ControlMode, next: ControlMode) => void;
 }
 
 /**
@@ -150,6 +177,7 @@ export interface GameHUDProps {
   characterName: string;
   heroClass: string;
   level: number;
+  controlMode: ControlMode;
   sectorId: string | null;
   sectorBiome?: string;
   playerCount: number;
@@ -157,8 +185,10 @@ export interface GameHUDProps {
   connected: boolean;
   connecting: boolean;
   error: string | null;
-  hotbarSlots?: HotbarSlot[];
+  /** Override per-mode hotbar slots (defaults used if omitted) */
+  hotbarOverrides?: Partial<Record<ControlMode, HotbarSlot[]>>;
   onSendChat?: (text: string) => void;
   onDisconnect?: () => void;
   onHotbarSlot?: (slot: number) => void;
+  onModeChange?: (mode: ControlMode) => void;
 }

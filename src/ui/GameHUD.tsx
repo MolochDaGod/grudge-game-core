@@ -1,8 +1,10 @@
-/** @grudge/game-core — GameHUD */
+/** @grudge/game-core — GameHUD — mode-aware overlay with 3-state hotbar */
 import React, { useState, useRef, useEffect } from 'react';
-import type { GameHUDProps } from '../types/index.js';
+import type { GameHUDProps, ControlMode } from '../types/index.js';
+import { MODE_CYCLE } from '../types/index.js';
 import { HealthBar } from './HealthBar.js';
-import { Hotbar, DEFAULT_HOTBAR } from './Hotbar.js';
+import { Hotbar, MODE_HOTBAR_PRESETS } from './Hotbar.js';
+import { ModeIndicator } from './ModeIndicator.js';
 
 interface ChatMsg { id: number; sender: string; text: string; }
 
@@ -22,6 +24,15 @@ export function GameHUD(props: GameHUDProps) {
     setChatInput('');
   };
 
+  const cycleMode = () => {
+    const idx = MODE_CYCLE.indexOf(props.controlMode);
+    const next = MODE_CYCLE[(idx + 1) % MODE_CYCLE.length];
+    props.onModeChange?.(next);
+  };
+
+  // Resolve hotbar slots: per-mode overrides > per-mode presets
+  const hotbarSlots = props.hotbarOverrides?.[props.controlMode] ?? MODE_HOTBAR_PRESETS[props.controlMode];
+
   return (
     <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 50, fontFamily: "'Inter', sans-serif" }}>
       {/* Top-left: Player frame */}
@@ -36,6 +47,10 @@ export function GameHUD(props: GameHUDProps) {
           </div>
           <div style={{ marginBottom: 6 }}><HealthBar current={props.hp} max={props.maxHp} color="#dc2626" height={16} /></div>
           <HealthBar current={props.mana} max={props.maxMana} color="#2563eb" height={12} />
+        </div>
+        {/* Mode indicator below player frame */}
+        <div style={{ marginTop: 8 }}>
+          <ModeIndicator mode={props.controlMode} onCycle={cycleMode} />
         </div>
       </div>
 
@@ -55,10 +70,20 @@ export function GameHUD(props: GameHUDProps) {
         </div>
       </div>
 
-      {/* Bottom-center: Hotbar */}
+      {/* Bottom-center: Mode-aware hotbar */}
       <div style={{ position: 'absolute', bottom: 24, left: '50%', transform: 'translateX(-50%)', pointerEvents: 'auto' }}>
-        <Hotbar slots={props.hotbarSlots ?? DEFAULT_HOTBAR} onSlot={props.onHotbarSlot} />
+        <Hotbar slots={hotbarSlots} mode={props.controlMode} onSlot={props.onHotbarSlot} />
       </div>
+
+      {/* Build mode: snap-grid crosshair hint */}
+      {props.controlMode === 'build' && (
+        <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', pointerEvents: 'none' }}>
+          <div style={{ width: 32, height: 32, border: '2px solid rgba(59,130,246,0.5)', borderRadius: 4, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: 2, height: 12, background: 'rgba(59,130,246,0.6)', position: 'absolute' }} />
+            <div style={{ width: 12, height: 2, background: 'rgba(59,130,246,0.6)', position: 'absolute' }} />
+          </div>
+        </div>
+      )}
 
       {/* Bottom-left: Chat */}
       <div style={{ position: 'absolute', bottom: 24, left: 16, pointerEvents: 'auto' }}>
