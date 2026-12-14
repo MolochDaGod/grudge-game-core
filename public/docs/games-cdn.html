@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grudge games CDN, characters &amp; eras · Grudge Studio libs</title>
+<meta name="description" content="Where Grudge games load models, animations, icons and data from, with the character studio (&lt;code&gt;character.grudge-studio.com/viewer?studio=1&amp;amp;era=warlords&lt;/code&gt;) as the worked example, and how a Spawn world consumes all of it.">
+<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="docs.css"></head>
+<body><header class="top"><a class="brand" href="index.html">GRUDGE <span>libs</span> · reference</a>
+<nav><a href="index.html">Overview</a><a href="spawn-cdn.html">Spawn CDN</a><a href="environments.html">Environments</a><a href="modules.html">Behavior modules</a><a href="games-cdn.html" aria-current="page">Grudge games CDN</a><a href="identity.html">Identity & UUIDs</a><a href="sync-grd1.html">Sync & GRD1</a><a href="glossary.html">Glossary</a><a href="caveats.html">Caveats</a></nav></header>
+<main><h1>Grudge games CDN, characters &amp; eras</h1><p class="lead">Where Grudge games load models, animations, icons and data from, with the character studio (<code>character.grudge-studio.com/viewer?studio=1&amp;era=warlords</code>) as the worked example, and how a Spawn world consumes all of it.</p>
+<p class="legend"><span class="tag ok">confirmed</span> read in source code or published docs · <span class="tag obs">observed</span> seen in a live response or a world file · <span class="tag unk">unconfirmed</span> not verified, treat with care</p>
+<h2>1. The hosts</h2>
+<table><tr><th>Host</th><th>Serves</th><th>Source</th></tr>
+<tr><td><code>assets.grudge-studio.com</code></td><td>Binaries from the R2 bucket <code>grudge-assets</code>: <code>models/…</code>, <code>asset-packs/…</code>, <code>icons/…</code>, <code>anims/…</code>. Root answers <code>{"service":"grudge-asset-cdn","usage":"GET /&lt;path&gt;"}</code>. GLBs come with <code>access-control-allow-origin: *</code> and a 30-day cache.</td><td><span class="tag obs">observed</span> + API &amp; UUID guide</td></tr>
+<tr><td><code>objectstore.grudge-studio.com</code></td><td>Game-definition JSON: <code>GET /api/v1/:name.json</code> (CORS <code>*</code>), catalog, search, <code>/v1/assets</code>, <code>/v1/models</code>. Start at <code>/api/v1/assets-api.json</code>.</td><td><span class="tag obs">observed</span></td></tr>
+<tr><td><code>info.grudge-studio.com</code></td><td>Docs hub for the same ObjectStore repo: <code>/docs/API-AND-UUID-GUIDE.md</code>, main panel, grudge6 editor, mesh lab</td><td><span class="tag obs">observed</span></td></tr>
+<tr><td><code>character.grudge-studio.com</code></td><td>Character Studio: <code>/</code> (4-slot hero hub), <code>/foundry</code> (create), <code>/viewer</code> (3D lab), <code>/scene/warlords</code></td><td><span class="tag ok">confirmed</span> (<code>siteRoutes.ts</code>)</td></tr>
+<tr><td><code>wcs.grudge-studio.com</code></td><td><strong>Warlord Crafting Suite</strong> hub: Vite + React SPA, Cloudflare Pages project <code>grudge-wcs</code>. Its Characters tab lists the roster for <code>era=warlords</code> and sends empty slots to Foundry. Production craft suite: <code>grudgewarlords.com/craft/</code>.</td><td><span class="tag ok">confirmed</span> (README + live page)</td></tr>
+<tr><td><code>client.grudge-studio.com</code></td><td>Warlords play host (&ldquo;Foundry creates; client plays&rdquo;)</td><td><span class="tag ok">confirmed</span></td></tr></table>
+<h3>Wiring the library to it</h3>
+<p>These two bases are the defaults in <code>@grudge/game-core</code> (<code>/data/index.js</code>):</p>
+<pre><code class="lang-js">import { configureCdn, assetUrl, apiUrl, resolveModelUrl } from "https://libs.grudge-studio.com/data/index.js";
+
+configureCdn("https://assets.grudge-studio.com", "https://objectstore.grudge-studio.com"); // the defaults
+assetUrl("models/characters/races/orc.glb");  // https://assets.grudge-studio.com/models/characters/races/orc.glb
+apiUrl("weapons.json");                         // https://objectstore.grudge-studio.com/api/v1/weapons.json
+resolveModelUrl("https://example.com/x.glb");  // absolute URLs pass through untouched</code></pre>
+<h2>2. Characters, animations and eras (the studio example)</h2>
+<h3>The URL</h3>
+<pre><code class="lang-text">https://character.grudge-studio.com/viewer?studio=1&amp;era=warlords
+  /viewer     the "3D Lab" page (role: lab)
+  studio=1    studio chrome; lab routes expect it in product navigation, deep links still work
+  era=...     warlords | nexus | voxel | armada   (default warlords)
+  race=, class=, sex=      what to show
+  characterId=&lt;RFC UUID&gt;   only a real UUID is accepted; GRDG-... is display-only</code></pre>
+<p><span class="tag ok">confirmed</span> from <code>viewerQuery.ts</code>, <code>siteRoutes.ts</code>, <code>gameEras.ts</code> in <a href="https://github.com/MolochDaGod/grudge-character-animator">MolochDaGod/grudge-character-animator</a> (pnpm monorepo; the viewer is <code>artifacts/character-viewer</code>, shared loaders live in <code>lib/character-kit</code>).</p>
+<h3>Eras: four eras × four slots</h3>
+<table><tr><th>Era</th><th>Render pipeline</th><th>Play host</th><th>Create</th></tr>
+<tr><td><code>warlords</code></td><td><code>grudge6</code> (modular Foundry kit)</td><td><code>client.grudge-studio.com</code></td><td><code>character…/foundry?era=warlords</code></td></tr>
+<tr><td><code>nexus</code></td><td><code>toon</code></td><td><code>mine.grudge-studio.com</code></td><td><code>character…/?era=nexus&amp;mode=create</code></td></tr>
+<tr><td><code>voxel</code></td><td><code>voxel</code></td><td><code>mineloader.grudge-studio.com</code></td><td><code>character…/?era=voxel</code></td></tr>
+<tr><td><code>armada</code></td><td><code>armada</code></td><td><code>armada.grudge-studio.com</code></td><td><code>character…/?era=armada&amp;mode=create</code></td></tr></table>
+<p>Every account gets <strong>4 heroes per era</strong>. A hero is one authoritative database row (<code>characters.id</code>, an RFC UUID, plus <code>gameEra</code>); the roster is <code>GET /api/characters?era=&lt;era&gt;</code> for a signed-in Grudge ID. Aliases are normalized (<code>toon</code> → nexus, <code>grudox</code> → voxel, <code>grudge6</code> → warlords, <code>naval</code> → armada).</p>
+<h3>How a Warlords character model loads</h3>
+<ol>
+<li><strong>Pick the kit.</strong> Warlords races: human, barbarian, elf, dwarf, orc, undead. Classes: warrior, raider, mage, priest, ranger, thief, worge, verduror.</li>
+<li><strong>One production GLB per race</strong> (fail closed, no fallback ladder in play): <code>https://assets.grudge-studio.com/asset-packs/toon-rts-characters/glb/characters/&lt;slug&gt;.glb</code>, with slugs <code>barbarian, dwarf, elf, orc, undead, human</code>. URLs containing <code>models/races/</code>, <code>meshy</code>, <code>Characters_customizable</code> and other purge-list fragments are rejected. The lab may allow fallbacks; play never does.</li>
+<li><strong>Load.</strong> <code>deployGrudge6()</code> (older name <code>loadRaceKit()</code>) uses a <code>GLTFLoader</code> with an optional meshopt decoder, fits the body to a 1.8 m reference height and applies the race atlas.</li>
+<li><strong>Equip.</strong> An <code>EquipmentManager</code> shows and hides named meshes of the kit for the gear loadout (paper-doll to mesh).</li>
+<li><strong>Animate.</strong> Baked clips are JSON at <code>/anims/baked/&lt;rel&gt;.json</code>; animation packs are <code>sword_shield</code>, <code>longbow</code>, <code>magic</code>, <code>rifle</code>, <code>unarmed</code>. The asset host for clips is set with <code>setAssetBase()</code> / <code>VITE_ASSET_BASE</code>.</li></ol>
+<h3>The library&rsquo;s own (simpler) manifest</h3>
+<p><span class="tag ok">confirmed</span> <code>@grudge/game-core</code> ships a Mixamo-24 manifest independent of the studio:</p>
+<ul class="tight"><li>Characters: <code>{cdn}/models/characters/races/&lt;race&gt;.glb</code> (human, barbarian, dwarf, elf, orc, undead) and <code>{cdn}/models/characters/&lt;name&gt;.glb</code> (knight, adventurer, demon, dragon, wolf, …). <code>getModelForCharacter(race, class)</code> falls back to <code>human</code> if a model is not Mixamo-24.</li>
+<li>Animations: <code>{cdn}/models/animations/&lt;weapon-set&gt;/&lt;clip&gt;.glb</code> for <code>sword-shield</code>, <code>greatsword</code>, <code>longbow</code>, <code>magic</code>; <code>getAnimationSet(weapon)</code>, <code>getCharacterAnimation(race, class, state)</code>.</li>
+<li>Loading: <code>loadCharacterModel(path)</code> (GLTFLoader + Draco from a public decoder URL), caches by URL, clones with <code>SkeletonUtils</code>, strips <code>mixamorig:</code> bone prefixes from clips; <code>AnimationController</code> crossfades (default 0.15 s).</li></ul>
+<p><span class="tag obs">observed</span> the sample paths <code>models/characters/races/human.glb</code>, <code>models/animations/sword-shield/sword and shield idle.glb</code>, <code>asset-packs/toon-rts-characters/glb/characters/human.glb</code> and <code>icons/warlords/races/human.webp</code> all answered <code>200</code> on the CDN on 2026-12-13.</p>
+<h2>3. How a Spawn world consumes it</h2>
+<p>Spawn worlds have their own asset store (<a href="spawn-cdn.html">Spawn CDN</a>), and on Spawn 6.0 server behaviors cannot make outbound HTTP calls. Grudge Warlords therefore uses three patterns <span class="tag obs">observed in its files</span>:</p>
+<table><tr><th>Need</th><th>Pattern</th><th>Evidence</th></tr>
+<tr><td>2D art (icons, portraits) in the HUD</td><td>Absolute <code>https://assets.grudge-studio.com/…</code> URLs in HUD HTML (the device loads them).</td><td><code>scripts/lib/icon-url.js</code> sets the host; catalogs carry <code>iconUrl</code>.</td></tr>
+<tr><td>Game data (races, classes, items, atlas)</td><td><strong>Vendor a snapshot</strong> into <code>scripts/lib/data/*</code> modules instead of fetching at runtime; the ObjectStore base is shown in a status panel for reference.</td><td><code>canon.js</code>, <code>canonical-atlas.js</code>, <code>system-status.js</code></td></tr>
+<tr><td>3D models in play</td><td><strong>Bake or upload into the Spawn store</strong>, then reference the <code>cdn/…</code> name. The Warlords bridge notes say play models are a documented <code>cdn/…</code> name, never an external URL; a prefab is one pre-baked GLB per prefab; &ldquo;golden&rdquo; full kits stay as bake inputs.</td><td><code>docs/g6-spawn-bridge.md</code> in the Warlords world</td></tr>
+<tr><td>Accounts and saves</td><td>A device job fetches the player&rsquo;s Spawn JWT and posts to Grudge ID/backend; see <a href="identity.html">Identity</a> and <a href="sync-grd1.html">Sync &amp; GRD1</a>.</td><td>integration notes + Bonefield&rsquo;s <code>mods/grudge-codex</code></td></tr></table>
+<p><span class="tag unk">unconfirmed</span> Whether the engine will load an arbitrary external <code>https://</code> model URL as a placed object. The sources only document <code>cdn/…</code> names for models; treat external model URLs as unsupported until proven.</p>
+<h2>4. Identifiers on the CDN side</h2>
+<p>From the public <a href="https://info.grudge-studio.com/docs/API-AND-UUID-GUIDE.md">API &amp; UUID guide</a> <span class="tag ok">confirmed</span>. Do not mix these up:</p>
+<table><tr><th>Family</th><th>Scope</th><th>Rule</th></tr>
+<tr><td><code>ICON-XXXX-XXXX-XXXX</code></td><td>Images on R2 (9,724 icons)</td><td><code>sha1("grudge-asset:" + r2Key)</code>; same key, same id forever</td></tr>
+<tr><td><code>SKIL-…</code></td><td>Skill definitions</td><td><code>sha1("grudge-skill:" + id)</code></td></tr>
+<tr><td><code>VFX-…</code></td><td>Effect overlays</td><td>catalog id</td></tr>
+<tr><td><code>HERO-…</code>, <code>EQIP-…</code>, <code>ITEM-…</code></td><td>Backend asset catalog rows</td><td>registry id; not a character UUID</td></tr>
+<tr><td>slot-tier id, e.g. <code>helm-t1-0001-012501012026-000000</code></td><td>Crafted item <em>instances</em></td><td><code>SLOT-TIER-ITEMID-TIMESTAMP-COUNTER</code></td></tr>
+<tr><td>character UUID</td><td>One hero (<code>characters.id</code>)</td><td>RFC UUID; <code>GRDG-…</code> is display only; <code>grudge_id</code> (<code>GRUDGE_…</code>) owns the account bag</td></tr></table>
+<p>None of these is the account identity; that is <code>grudge_id</code> (next page).</p>
+</main><footer>Reference checked against sources on 2026-12-13. Source: <a href="https://github.com/MolochDaGod/grudge-game-core">MolochDaGod/grudge-game-core</a> (<code>public/docs</code>). No tokens, secrets or private endpoints are published here; environment variables are listed by name only.</footer></body></html>

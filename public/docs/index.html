@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grudge Studio libs: Spawn CDN, environments &amp; ID system · Grudge Studio libs</title>
+<meta name="description" content="This site serves &lt;code&gt;@grudge/game-core&lt;/code&gt; as plain ES modules and, under &lt;code&gt;/docs/&lt;/code&gt;, the reference for how Grudge games use Spawn&amp;rsquo;s CDN, how Spawn worlds are built and run, how the Grudge games CDN serves characters, and how Grudge IDs link to Spawn accounts.">
+<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="docs.css"></head>
+<body><header class="top"><a class="brand" href="index.html">GRUDGE <span>libs</span> · reference</a>
+<nav><a href="index.html" aria-current="page">Overview</a><a href="spawn-cdn.html">Spawn CDN</a><a href="environments.html">Environments</a><a href="modules.html">Behavior modules</a><a href="games-cdn.html">Grudge games CDN</a><a href="identity.html">Identity & UUIDs</a><a href="sync-grd1.html">Sync & GRD1</a><a href="glossary.html">Glossary</a><a href="caveats.html">Caveats</a></nav></header>
+<main><h1>Grudge Studio libs: Spawn CDN, environments &amp; ID system</h1><p class="lead">This site serves <code>@grudge/game-core</code> as plain ES modules and, under <code>/docs/</code>, the reference for how Grudge games use Spawn&rsquo;s CDN, how Spawn worlds are built and run, how the Grudge games CDN serves characters, and how Grudge IDs link to Spawn accounts.</p>
+<p class="legend"><span class="tag ok">confirmed</span> read in source code or published docs · <span class="tag obs">observed</span> seen in a live response or a world file · <span class="tag unk">unconfirmed</span> not verified, treat with care</p>
+<h2>The picture</h2><div class="card"><svg viewBox="0 0 900 430" role="img" aria-label="How Spawn worlds, the Spawn CDN, Grudge ID and the Grudge games CDN connect">
+<defs><marker id="a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#d9a441"/></marker></defs>
+<g fill="#171922" stroke="#2a2d3a" stroke-width="1.5">
+<rect x="20" y="30" width="250" height="110" rx="10"/><rect x="330" y="30" width="250" height="110" rx="10"/><rect x="640" y="30" width="240" height="110" rx="10"/>
+<rect x="20" y="250" width="250" height="130" rx="10"/><rect x="330" y="250" width="250" height="130" rx="10"/><rect x="640" y="250" width="240" height="130" rx="10"/></g>
+<text x="35" y="56" font-weight="700">Spawn world (engine 6 / 7)</text><text x="35" y="78">git repo on git.spawn.co</text><text x="35" y="98">push to main → @dev build room</text><text x="35" y="118">scripts, yaml, modules</text>
+<text x="345" y="56" font-weight="700">Spawn CDN (world asset store)</text><text x="345" y="78">cdn/value.&lt;sha256&gt;.&lt;ext&gt;</text><text x="345" y="98">cdn/model-… · texture-… · sfx-…</text><text x="345" y="118">served from spawnfile.io (immutable)</text>
+<text x="655" y="56" font-weight="700">Player device</text><text x="655" y="78">HUD iframe + device jobs</text><text x="655" y="98">ctx.job("player:token")</text><text x="655" y="118">→ Spawn-signed RS256 JWT</text>
+<text x="35" y="276" font-weight="700">Grudge games CDN</text><text x="35" y="298">assets.grudge-studio.com (R2)</text><text x="35" y="318">objectstore / info (JSON /api/v1)</text><text x="35" y="338">character.grudge-studio.com (eras)</text><text x="35" y="358">wcs.grudge-studio.com (crafting)</text>
+<text x="345" y="276" font-weight="700">Grudge ID · id.grudge-studio.com</text><text x="345" y="298">verifies JWT against Spawn JWKS</text><text x="345" y="318">grudge_id (canonical)</text><text x="345" y="338">+ aliases spawn_user_id, spawn_gid</text><text x="345" y="358">newest-at sync · GRD1 saves</text>
+<text x="655" y="276" font-weight="700">@grudge/game-core (this site)</text><text x="655" y="298">libs.grudge-studio.com</text><text x="655" y="318">model manifest, loaders, HUD</text><text x="655" y="338">configureCdn() → assets host</text>
+<g stroke="#d9a441" stroke-width="2" fill="none" marker-end="url(#a)">
+<path d="M270 85 H328"/><path d="M640 85 H582"/><path d="M760 140 V190 H480 V248"/><path d="M345 315 H272"/><path d="M640 315 H582"/><path d="M150 140 V248"/></g>
+<text x="274" y="76" font-size="11">cdn/ refs</text><text x="586" y="76" font-size="11">JWT</text><text x="560" y="208" font-size="11">POST + Bearer JWT</text><text x="156" y="205" font-size="11">icons / data</text>
+</svg></div>
+<h2>Start here</h2>
+<div class="grid">
+<div class="card"><h3><a href="spawn-cdn.html">Spawn CDN</a></h3><p>The world asset store: <code>cdn/…</code> names, content-addressed <code>value.&lt;sha256&gt;</code> uploads, hosts, caching, and how world code references assets.</p></div>
+<div class="card"><h3><a href="environments.html">Environments</a></h3><p>Spawn engine 6 vs 7 worlds, the build room (<code>@dev</code>) vs published, dev links, and the env/config names the Grudge services use.</p></div>
+<div class="card"><h3><a href="modules.html">Behavior modules</a></h3><p>How THC da Streetz and Grudge Warlords compose behavior as modules, and how they are built and pushed.</p></div>
+<div class="card"><h3><a href="games-cdn.html">Grudge games CDN</a></h3><p>assets / ObjectStore / character studio / WCS: how characters, animations and eras load, and how a Spawn world consumes them.</p></div>
+<div class="card"><h3><a href="identity.html">Identity &amp; UUIDs</a></h3><p><code>grudge_id</code>, <code>spawn_user_id</code>, <code>spawn_gid</code> (UUID v5), JWT verification against Spawn&rsquo;s JWKS.</p></div>
+<div class="card"><h3><a href="sync-grd1.html">Sync &amp; GRD1</a></h3><p>Conflict rules (newest <code>at</code> wins, bag/stash fill-if-empty, one gold purse) and the GRD1 save-code format.</p></div>
+</div>
+<h2>Hosts at a glance</h2>
+<table><tr><th>Host</th><th>Role</th><th>Status</th></tr>
+<tr><td><code>www.spawn.co</code></td><td>Spawn site and agent API (<code>/api/agent/v1/me</code>, <code>/api/sdk/v1/{worldId}/…</code>), play pages, <code>llms.txt</code>, <code>openapi.json</code>, JWKS</td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td><code>git.spawn.co</code></td><td>A world is a git repo here: <code>https://git.spawn.co/{handle}/{slug}.git</code></td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td><code>spawnfile.io</code></td><td>Serves Spawn&rsquo;s stored files (seen for the platform&rsquo;s character looks)</td><td><span class="tag obs">observed</span></td></tr>
+<tr><td><code>id.grudge-studio.com</code></td><td>Grudge ID: login hub and gateway to the Grudge API</td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td><code>assets.grudge-studio.com</code></td><td>Grudge games CDN for binaries (R2): GLB, WebP, icons</td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td><code>objectstore.grudge-studio.com</code> · <code>info.grudge-studio.com</code></td><td>Game-definition JSON (<code>/api/v1/:name.json</code>) and docs hub</td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td><code>character.grudge-studio.com</code></td><td>Character Studio / Foundry / 3D lab (<code>/viewer</code>)</td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td><code>wcs.grudge-studio.com</code></td><td>Warlord Crafting Suite hub</td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td><code>libs.grudge-studio.com</code></td><td>This site: <code>@grudge/game-core</code> ES modules plus this reference</td><td><span class="tag ok">confirmed</span></td></tr></table>
+<h2>The library on this host</h2>
+<p><code>@grudge/game-core</code> (v0.1.0) is built with Vite as ES modules and served as static files. Import by URL; <code>three</code> (and optionally <code>react</code>) are external, so a browser page needs an import map for them.</p>
+<table><tr><th>URL</th><th>Exports</th></tr>
+<tr><td><code>/index.js</code></td><td>Everything below, re-exported</td></tr>
+<tr><td><code>/controllers/index.js</code></td><td><code>CharacterController3D</code>, <code>CameraController2D</code>, <code>InputManager</code></td></tr>
+<tr><td><code>/animation/index.js</code></td><td><code>AnimationController</code>, <code>AnimationManager</code>, model/clip loaders</td></tr>
+<tr><td><code>/data/index.js</code></td><td>Model manifest, weapon types, CDN config (<code>configureCdn</code>, <code>assetUrl</code>, <code>apiUrl</code>)</td></tr>
+<tr><td><code>/ui/index.js</code></td><td><code>GameHUD</code>, <code>Hotbar</code>, <code>HealthBar</code>, <code>ModeIndicator</code> (React, optional)</td></tr>
+<tr><td><code>/types/index.js</code></td><td>Shared interfaces and mode configs</td></tr></table>
+<pre><code class="lang-html">&lt;script type="importmap"&gt;
+{ "imports": { "three": "https://unpkg.com/three@0.184.0/build/three.module.js",
+               "three/": "https://unpkg.com/three@0.184.0/" } }
+&lt;/script&gt;
+&lt;script type="module"&gt;
+  import { configureCdn, getModelForCharacter } from "https://libs.grudge-studio.com/data/index.js";
+  configureCdn("https://assets.grudge-studio.com");   // the default; override per deploy
+  console.log(getModelForCharacter("orc", "warrior").modelPath);
+&lt;/script&gt;</code></pre>
+<p><span class="tag unk">unconfirmed</span> The import-map snippet is the standard pattern for externalized peer dependencies and was not executed against the live host for this page; the module URLs and the <code>external</code> list come from <code>vite.config.ts</code> and the live responses (served as <code>application/javascript</code> with <code>access-control-allow-origin: *</code>).</p>
+<h2>How this site deploys</h2>
+<ul class="tight"><li>Source: <a href="https://github.com/MolochDaGod/grudge-game-core">MolochDaGod/grudge-game-core</a>, branch <code>main</code>.</li>
+<li>Host: Vercel project <code>grudge-game-core</code> (listed in the Grudge fleet origin registry; responses carry <code>x-vercel-id</code>), fronted by Cloudflare.</li>
+<li>Build: <code>npm run build</code> (<code>vite build</code>) → <code>dist/</code>; Vite copies <code>public/</code> into <code>dist/</code>, which is how <code>favicon.ico</code> and this <code>/docs/</code> folder ship. See <code>vercel.json</code>.</li></ul>
+<p><a href="caveats.html">What is not confirmed →</a></p>
+</main><footer>Reference checked against sources on 2026-12-13. Source: <a href="https://github.com/MolochDaGod/grudge-game-core">MolochDaGod/grudge-game-core</a> (<code>public/docs</code>). No tokens, secrets or private endpoints are published here; environment variables are listed by name only.</footer></body></html>

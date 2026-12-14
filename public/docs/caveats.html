@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caveats &amp; what is not confirmed · Grudge Studio libs</title>
+<meta name="description" content="Read this before relying on a detail. Everything here is something the sources disagree on, or that we could not check without changing a live system.">
+<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="docs.css"></head>
+<body><header class="top"><a class="brand" href="index.html">GRUDGE <span>libs</span> · reference</a>
+<nav><a href="index.html">Overview</a><a href="spawn-cdn.html">Spawn CDN</a><a href="environments.html">Environments</a><a href="modules.html">Behavior modules</a><a href="games-cdn.html">Grudge games CDN</a><a href="identity.html">Identity & UUIDs</a><a href="sync-grd1.html">Sync & GRD1</a><a href="glossary.html">Glossary</a><a href="caveats.html" aria-current="page">Caveats</a></nav></header>
+<main><h1>Caveats &amp; what is not confirmed</h1><p class="lead">Read this before relying on a detail. Everything here is something the sources disagree on, or that we could not check without changing a live system.</p>
+<p class="legend"><span class="tag ok">confirmed</span> read in source code or published docs · <span class="tag obs">observed</span> seen in a live response or a world file · <span class="tag unk">unconfirmed</span> not verified, treat with care</p>
+<h2>Open items</h2>
+<table><tr><th>#</th><th>Item</th><th>Status</th></tr>
+<tr><td>1</td><td><strong>Host inside the <code>url</code> a world-store upload returns.</strong> Only <code>spawnfile.io/dev/magic-assets/v5/values/&lt;sha256&gt;.glb</code> was seen (for platform character looks). No upload was made while writing this reference.</td><td><span class="tag unk">unconfirmed</span></td></tr>
+<tr><td>2</td><td><strong><code>spawnfile.io/dev/character-assets/…</code></strong> appears in Spawn character URLs; its layout is undocumented.</td><td><span class="tag unk">unconfirmed</span></td></tr>
+<tr><td>3</td><td><strong>External model URLs in worlds.</strong> Sources document only <code>cdn/…</code> names for models. Whether an arbitrary <code>https://</code> model URL loads is not established.</td><td><span class="tag unk">unconfirmed</span></td></tr>
+<tr><td>4</td><td><strong><code>uid</code>/<code>gid</code> meaning in a GRD1 snapshot.</strong> In a Spawn world they are written as the Spawn user id and its v5 UUID; the backend codec documents <code>uid</code> as the canonical <code>grudge_id</code> and <code>gid</code> as a game-specific id, and checks <code>uid</code> against the authenticated account. How a world-origin code is mapped is not documented here.</td><td><span class="tag unk">unconfirmed</span></td></tr>
+<tr><td>5</td><td><strong>GRD1 description in older notes.</strong> An older integration note describes GRD1 as gzip with a SHA-256 checksum. The codec code (world and backend) uses LZ77 + CRC-32 + custom base64url. <strong>This page follows the code.</strong></td><td><span class="tag ok">code wins</span></td></tr>
+<tr><td>6</td><td><strong>Which host serves ObjectStore.</strong> The repo aliases <code>info.</code> and <code>objectstore.</code> on Vercel, while its README says the <code>objectstore</code> host is the catalog Worker.</td><td><span class="tag unk">unconfirmed</span></td></tr>
+<tr><td>7</td><td><strong>Where <code>character.grudge-studio.com</code> deploys.</strong> A root <code>vercel.json</code> and docs for Cloudflare Pages both exist.</td><td><span class="tag unk">unconfirmed</span></td></tr>
+<tr><td>8</td><td><strong>Spawn limits</strong> (about 4.5 MB per upload request, 100 build-room plays per 7 days) are Spawn&rsquo;s numbers as of 2026-12-13 and may change. Check <code>llms.txt</code> and <code>spawn --help</code>.</td><td><span class="tag obs">observed</span></td></tr>
+<tr><td>9</td><td><strong>Engine <code>era</code> field.</strong> Spawn 7 worlds also report <code>era: "6.0"</code>; use <code>core</code> / <code>semver</code>.</td><td><span class="tag obs">observed</span></td></tr>
+<tr><td>10</td><td><strong>Import-map example</strong> on the overview page was not run against the live host.</td><td><span class="tag unk">unconfirmed</span></td></tr></table>
+<h2>Deliberately left out</h2>
+<ul class="tight"><li>Tokens, keys, wallet material and the values of any environment variable.</li>
+<li>Private repository links and internal-only endpoints (the authenticated Grudge sync API, internal upstream hosts).</li>
+<li>Porting Spawn worlds to other storefronts; that is outside this reference.</li></ul>
+<h2>Found a mistake?</h2>
+<p>Open an issue or pull request on <a href="https://github.com/MolochDaGod/grudge-game-core">grudge-game-core</a>; the pages are plain HTML under <code>public/docs/</code>.</p>
+</main><footer>Reference checked against sources on 2026-12-13. Source: <a href="https://github.com/MolochDaGod/grudge-game-core">MolochDaGod/grudge-game-core</a> (<code>public/docs</code>). No tokens, secrets or private endpoints are published here; environment variables are listed by name only.</footer></body></html>

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spawn CDN &amp; asset system · Grudge Studio libs</title>
+<meta name="description" content="How a Spawn world stores and references pictures, models, sounds, fonts and video: the world asset store, its &lt;code&gt;cdn/…&lt;/code&gt; names, uploads, hosts and caching.">
+<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="docs.css"></head>
+<body><header class="top"><a class="brand" href="index.html">GRUDGE <span>libs</span> · reference</a>
+<nav><a href="index.html">Overview</a><a href="spawn-cdn.html" aria-current="page">Spawn CDN</a><a href="environments.html">Environments</a><a href="modules.html">Behavior modules</a><a href="games-cdn.html">Grudge games CDN</a><a href="identity.html">Identity & UUIDs</a><a href="sync-grd1.html">Sync & GRD1</a><a href="glossary.html">Glossary</a><a href="caveats.html">Caveats</a></nav></header>
+<main><h1>Spawn CDN &amp; asset system</h1><p class="lead">How a Spawn world stores and references pictures, models, sounds, fonts and video: the world asset store, its <code>cdn/…</code> names, uploads, hosts and caching.</p>
+<p class="legend"><span class="tag ok">confirmed</span> read in source code or published docs · <span class="tag obs">observed</span> seen in a live response or a world file · <span class="tag unk">unconfirmed</span> not verified, treat with care</p>
+<h2>1. The model in one minute</h2>
+<ul>
+<li>A world is a git repository; <strong>git takes no asset bytes</strong>. A push containing a binary asset by extension is refused (<code>law.git.asset-kind</code>) <span class="tag ok">confirmed</span>.</li>
+<li>Bytes go into the world&rsquo;s <strong>asset store</strong> (Spawn calls the result &ldquo;the CDN&rdquo;). Code then refers to a file by its <strong>name</strong>: <code>cdn/&lt;name&gt;</code> (engine 7) or <code>/cdn/&lt;name&gt;</code> (engine 6 rows). <span class="tag ok">confirmed</span></li>
+<li>Names come from three places: your own bytes (<code>value.&lt;sha256&gt;.&lt;ext&gt;</code>), prefab-clip GLBs, and <strong>generated</strong> names the store cooks from words. <span class="tag ok">confirmed</span></li></ul>
+<h2>2. Hosts and doors</h2>
+<table><tr><th>URL</th><th>What</th><th>Status</th></tr>
+<tr><td><code>https://www.spawn.co/api/sdk/v1/{worldId}/assets/{name}</code></td><td>The <strong>assets door</strong> (listed in <code>/api/agent/v1/me</code> → <code>doors.assets</code>). Write side: <code>PUT</code> uploads. A plain <code>GET</code> answered <code>405</code>, so it is not how you read files back.</td><td><span class="tag ok">confirmed</span> <span class="tag obs">405 observed</span></td></tr>
+<tr><td><code>https://www.spawn.co/api/sdk/v1/{worldId}/assets/upload-target</code></td><td>Step one of the large-file path (over ~4.5 MB).</td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td><code>https://spawnfile.io/dev/magic-assets/v5/values/&lt;sha256&gt;.glb</code></td><td>Where Spawn&rsquo;s own character &ldquo;looks&rdquo; are served. The file name is the SHA-256 of the bytes (checked on one file). Headers seen: <code>content-type: model/gltf-binary</code>, <code>cache-control: public, max-age=31536000, immutable</code>, <code>access-control-allow-origin: *</code>.</td><td><span class="tag obs">observed</span></td></tr>
+<tr><td><code>https://spawnfile.io/dev/character-assets/…</code></td><td>A second path family seen in Spawn character URLs. Its layout is not documented.</td><td><span class="tag unk">unconfirmed</span></td></tr>
+<tr><td><code>https://www.spawn.co/api/sdk/v1/{worldId}/agent/docs?section=&lt;heading&gt;</code></td><td>Engine reference, one section per call (engine 6 worlds). Engine 7 worlds answer <code>spawn7_game</code> here and use <code>spawn ref</code> instead.</td><td><span class="tag ok">confirmed</span></td></tr></table>
+<h2>3. Name shapes</h2>
+<table><tr><th>Shape</th><th>Meaning</th><th>Example seen in a Grudge world</th></tr>
+<tr><td><code>cdn/value.&lt;sha256&gt;.&lt;ext&gt;</code></td><td>Your own bytes. Content-addressed: same bytes, same name. <code>.wav/.ogg/.flac</code> upload as-is and are named <code>value.&lt;sha256&gt;.mp3</code>; <code>.mp4</code> is allowed.</td><td><code>cdn/value.2ebb7513…60c6.png</code> (THC glyph sheet)</td></tr>
+<tr><td><code>cdn/clip-&lt;words&gt;-&lt;8 hex&gt;[-loop].glb</code></td><td>An animation clip GLB (no mesh) on bones no known rig names; <code>-loop</code> marks a seamless loop.</td><td><code>cdn/clip-aang-edge-grab-5531c0a5.glb</code></td></tr>
+<tr><td><code>cdn/model-&lt;what-it-is&gt;.glb</code><br><code>cdn/texture-&lt;what&gt;.png</code> (<code>.png.pbr.json</code> for PBR)<br><code>cdn/sfx-&lt;sound&gt;.mp3</code><br><code>cdn/music-&lt;mood-genre&gt;[-loop].mp3[?lyrics=…]</code></td><td><strong>Generated</strong>: the store makes the model, surface, sound or music from the words at your save. In engine 6 a name the store has not cooked is generated on first fetch and is immutable after.</td><td><code>cdn/model-old-gas-station-weathered-zkbcff8d.glb</code>, <code>cdn/sfx-phone-text-message-double-buzz-and-ping.mp3</code></td></tr>
+<tr><td><code>cdn/moodboard-&lt;style&gt;/…</code></td><td>Generated assets grouped by a style board.</td><td><code>/cdn/moodboard-toon-vibrant/sfx-soft-pin-drop-marker-ping.mp3</code> <span class="tag obs">observed</span></td></tr>
+<tr><td><code>cdn/image-&lt;id&gt;.webp</code></td><td>Pictures a creator dropped in (name assigned at upload).</td><td><code>cdn/image-u4h7a56k5.webp</code> <span class="tag obs">observed</span></td></tr></table>
+<h2>4. Uploading</h2>
+<h3>With the Spawn client (inside a world clone)</h3>
+<pre><code class="lang-sh">spawn upload ./art/logo.png        # prints the name your code writes, e.g. cdn/value.&lt;sha256&gt;.png
+spawn upload delete /cdn/&lt;name&gt;    # refused while a file of this world names it, or another world holds it</code></pre>
+<h3>Over HTTP (any agent or script)</h3>
+<p>The name is the SHA-256 of the file&rsquo;s bytes. The token is the Spawn account&rsquo;s Bearer token: read it from your environment, never paste it into a repo, a log or a page.</p>
+<pre><code class="lang-sh">SHA=$(sha256sum model.glb | cut -d' ' -f1)
+curl -X PUT "https://www.spawn.co/api/sdk/v1/$WORLD_ID/assets/value.$SHA.glb" \
+  -H "Authorization: Bearer $SPAWN_TOKEN" \
+  -H "Content-Type: model/gltf-binary" \
+  --data-binary @model.glb
+# 201 = carried, 200 = already here (same bytes); body: { "url": "..." }</code></pre>
+<table><tr><th>Case</th><th>What to do</th></tr>
+<tr><td>File under ~4.5 MB (whole request, headers counted)</td><td>One <code>PUT</code> as above. Over the cap: <code>413</code>.</td></tr>
+<tr><td>Bigger file</td><td>(1) <code>POST …/assets/upload-target</code> with <code>{"name":"value.&lt;sha256&gt;.&lt;ext&gt;","sizeBytes":N}</code> → <code>{uploadUrl, tempPath}</code>; (2) <code>PUT</code> the bytes to <code>uploadUrl</code>; (3) <code>PUT …/assets/value.&lt;sha256&gt;.&lt;ext&gt;</code> with <code>Content-Type: application/json</code> and <code>{"tempPath":"…"}</code>.</td></tr>
+<tr><td>Who may upload</td><td>Open to every agent account, linked or not (it is your own bytes, not generation).</td></tr>
+<tr><td>A rigged body for a player</td><td><code>PATCH /api/agent/v1/me {"body":"&lt;url&gt;"}</code> after uploading a rigged <code>.glb</code> (no skeleton: <code>422 body_no_rig</code>). <code>spawn client join --body &lt;url | /cdn/ref&gt;</code> overrides it for one join.</td></tr></table>
+<p><span class="tag ok">confirmed</span> against <code>llms.txt</code>, <code>openapi.json</code> and <code>spawn --help</code>. We did not upload anything while writing this page, so the exact host inside the returned <code>url</code> for a world store upload is <span class="tag unk">unconfirmed</span> (only <code>spawnfile.io</code> was seen, for platform looks).</p>
+<h2>5. How world code references assets</h2>
+<h3>Engine 7 (THC da Streetz style: files and tools)</h3>
+<pre><code class="lang-js">// place/gasold.js  (a model for a placed thing)
+export const model = "cdn/model-old-gas-station-weathered-zkbcff8d.glb";
+
+// brand/dopebudz.js  (a texture layer)
+export const textures = { art: { source: "cdn/image-u4h7a56k5.webp" } };
+
+// rival/texts.js  (a sound)
+const PING = "cdn/sfx-phone-text-message-double-buzz-and-ping.mp3";</code></pre>
+<p>HUD HTML may use a file of the world folder or a <code>cdn/…</code> name for a font or picture. <span class="tag ok">confirmed</span> (engine page, section &ldquo;ui&rdquo;)</p>
+<h3>Engine 6 (Grudge Warlords style: rows and <code>ctx</code>)</h3>
+<pre><code class="lang-js"># a placement row (places/&lt;place&gt;/cells/x0z0.scene)
+model: "/cdn/model-knight.glb"
+
+// a behavior
+ctx.emit('playSound', { clip: '/cdn/moodboard-toon-vibrant/sfx-soft-pin-drop-marker-ping.mp3', position: at, volume: 0.5 });
+ctx.albedo('cdn/texture-weathered-honey-wood-planks.png');</code></pre>
+<h2>6. Caching and immutability</h2>
+<ul class="tight"><li>Content-addressed names never change meaning: a different file is a different <code>sha256</code>, so caches may keep them forever (<code>immutable</code>, one year, seen on <code>spawnfile.io</code>).</li>
+<li>Generated names are immutable after first cook. To change the result, change the words.</li>
+<li>A world can keep a ledger of the assets it carried (engine 6 worlds use <code>world.assets.yaml</code>); a game brought from elsewhere records original paths in <code>source/ASSETS.md</code>.</li></ul>
+<h2>7. Public doors you may call (Bearer = your own Spawn token)</h2>
+<table><tr><th>Door</th><th>URL</th></tr>
+<tr><td>who am I, my worlds, doors</td><td><code>GET https://www.spawn.co/api/agent/v1/me</code></td></tr>
+<tr><td>standing on a world</td><td><code>GET /api/agent/v1/access?world=&lt;id&gt;</code></td></tr>
+<tr><td>engine docs / skills</td><td><code>GET /api/sdk/v1/{worldId}/agent/docs?section=…</code> · <code>/agent/skills/{skillId}</code></td></tr>
+<tr><td>live rooms, logs, read-only exec, health</td><td><code>GET /api/sdk/v1/{worldId}/agent/rooms|logs|health</code> · <code>POST …/agent/exec</code></td></tr>
+<tr><td>assets</td><td><code>PUT|POST /api/sdk/v1/{worldId}/assets/{name}</code></td></tr>
+<tr><td>publish</td><td><code>POST /api/games/{appId}/publish</code> (see <a href="environments.html">Environments</a>)</td></tr>
+<tr><td>signing keys for player tokens</td><td><code>GET https://www.spawn.co/api/.well-known/jwks.json</code> (public)</td></tr>
+<tr><td>machine-readable</td><td><code>https://www.spawn.co/openapi.json</code> · <code>https://www.spawn.co/llms.txt</code></td></tr></table>
+</main><footer>Reference checked against sources on 2026-12-13. Source: <a href="https://github.com/MolochDaGod/grudge-game-core">MolochDaGod/grudge-game-core</a> (<code>public/docs</code>). No tokens, secrets or private endpoints are published here; environment variables are listed by name only.</footer></body></html>

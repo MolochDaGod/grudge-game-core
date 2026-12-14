@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Behavior modules &amp; how worlds are built · Grudge Studio libs</title>
+<meta name="description" content="How Grudge games compose behavior from small modules on Spawn, with THC da Streetz (engine 7) and Grudge Warlords (engine 6) as the worked examples, and how changes are built, pushed and verified.">
+<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="docs.css"></head>
+<body><header class="top"><a class="brand" href="index.html">GRUDGE <span>libs</span> · reference</a>
+<nav><a href="index.html">Overview</a><a href="spawn-cdn.html">Spawn CDN</a><a href="environments.html">Environments</a><a href="modules.html" aria-current="page">Behavior modules</a><a href="games-cdn.html">Grudge games CDN</a><a href="identity.html">Identity & UUIDs</a><a href="sync-grd1.html">Sync & GRD1</a><a href="glossary.html">Glossary</a><a href="caveats.html">Caveats</a></nav></header>
+<main><h1>Behavior modules &amp; how worlds are built</h1><p class="lead">How Grudge games compose behavior from small modules on Spawn, with THC da Streetz (engine 7) and Grudge Warlords (engine 6) as the worked examples, and how changes are built, pushed and verified.</p>
+<p class="legend"><span class="tag ok">confirmed</span> read in source code or published docs · <span class="tag obs">observed</span> seen in a live response or a world file · <span class="tag unk">unconfirmed</span> not verified, treat with care</p>
+<h2>1. Engine 7: tools, properties, typed fields</h2>
+<p><span class="tag ok">confirmed</span> from the engine page (<code>spawn ref</code>) and THC&rsquo;s own files.</p>
+<ul class="tight">
+<li><code>world.yml</code> lists the <strong>tools</strong> in order (<code>tools: [lib/land, … player/gait, …]</code>). A tool is a <code>name.js</code> that exports <code>step(dt)</code>; it runs over things via <code>having("a","b")</code> / <code>changed("a")</code> / <code>near(t, reach, "a")</code>.</li>
+<li><code>folder/name.js</code> that exports <code>schema</code> <em>is</em> the property <code>folder/name</code>: typed memory on a thing (<code>"f32"</code>, <code>"u8"</code>, <code>"bool"</code>, <code>"time"</code>, <code>"button"</code>, <code>"stick"</code>, …) that is also GPU-visible and synced.</li>
+<li><code>you.yml</code> (<code>per: player</code>) says which properties every player&rsquo;s own thing carries. THC lists <code>walk</code>, <code>combat/hand</code>, <code>progression/me</code>, <code>motion/move</code>, <code>physics/body</code>, and about twenty more.</li>
+<li>A module is a plain ES module: it <code>import</code>s siblings and engine libraries (<code>lib/motion</code>, <code>lib/ray</code>, <code>lib/physics/…</code>) and exports a schema, key bindings (<code>starts</code>) and/or a step.</li></ul>
+<h3>Worked example: THC traversal (vault, mantle, ledge grab, dives)</h3>
+<table><tr><th>Module</th><th>Role</th></tr>
+<tr><td><code>walk.js</code></td><td>The player&rsquo;s hand on their person (schema <code>move</code> stick, <code>jump</code>, <code>sprint</code>, <code>creep</code>) <strong>and the step that walks them</strong>. Reads obstacles with <code>edge()</code> (rays along the travel or facing vector in world space), <strong>decides</strong> the move, and runs it.</td></tr>
+<tr><td><code>combat/hand.js</code></td><td>The <strong>shared state</strong> the others read: schema fields <code>move</code> (0 none, 1 roll, 2 slide, 3/4 cover, 6 vault, 7 wall jump, 8 hard landing, 9 roll out, 10 dash, 11 wall run, 12 mantle), <code>moveAt</code>, <code>moveT</code>, <code>moveK</code>, <code>edgeX/Y/Z</code>, <code>rollWay</code>, <code>leapAt</code>…</td></tr>
+<tr><td><code>player/gait.js</code></td><td>Plays the goon&rsquo;s clips by speed and by <code>move</code>: idle, walk, run, jump, then vault/mantle takes, dives and soft landing. Imports <code>diveKeys.js</code>, <code>handIK.js</code>, <code>takes.js</code>.</td></tr>
+<tr><td><code>player/diveKeys.js</code></td><td>Data module: directional dive rolls (left, right, back) baked offline from a source clip, retargeted onto the goon&rsquo;s bind pose and stored as bind-relative turns. Exports <code>dive(id,k)</code> and <code>DIVES</code>.</td></tr>
+<tr><td><code>player/handIK.js</code></td><td>Hand-written two-bone arm solve that puts each hand on the edge during a vault or mantle. The goon rig exposes engine IK only for the feet, so arms are solved in code and written back as bone turns.</td></tr>
+<tr><td><code>docs/traversal.md</code></td><td>The module set&rsquo;s contract: axes, edge reading, thresholds, test rules.</td></tr></table>
+<p>Data flow: <strong>walk.js decides → writes <code>combat/hand</code> fields (synced) → gait.js reads them to lay clips → handIK.js lays the hands.</strong> Each piece can be replaced without touching the others as long as the fields stay.</p>
+<table><tr><th>Obstacle (measured above the feet)</th><th>Move</th></tr>
+<tr><td>under ~0.35 m</td><td>plain jump</td></tr>
+<tr><td>0.35–1.3 m, running over 2.5 m/s, thin (≤ 0.8 m), chest clear, ground beyond</td><td>vault</td></tr>
+<tr><td>walk-ups, or over 1.3 m up to 2.3 m</td><td>climb (mantle)</td></tr>
+<tr><td>higher than that, running along a wall</td><td>wall run</td></tr>
+<tr><td>a lip 0.6–2.0 m up, second jump press in the air</td><td>ledge grab, then climb</td></tr></table>
+<p><span class="tag ok">confirmed</span> from THC&rsquo;s README and <code>docs/traversal.md</code>. Design rules recorded there: everything is in world space (y up, <code>rotation.y</code> 0 faces −z), no move assumes +z is forward, and the vault moves the body along a position arc because the engine puts a body found inside a solid back where it was last set.</p>
+<h2>2. Engine 6: rows, templates, hooks</h2>
+<p><span class="tag ok">confirmed</span> from Grudge Warlords&rsquo; <code>AGENTS.md</code>.</p>
+<table><tr><th>Path</th><th>Purpose</th></tr>
+<tr><td><code>world.config.yaml</code></td><td>Root: engine, inputs, player and camera templates, default place</td></tr>
+<tr><td><code>places/&lt;place&gt;/config.yaml</code></td><td>One place&rsquo;s atmosphere, terrain, physics, spawn</td></tr>
+<tr><td><code>places/&lt;place&gt;/cells/x&lt;cx&gt;z&lt;cz&gt;.scene</code></td><td>Placements by 128 m cell (<code>cx = Math.round(x/128)</code>); header <code># spawn-scene v2 yaml &lt;cellKey&gt;</code></td></tr>
+<tr><td><code>templates/&lt;name&gt;.js</code></td><td>A definition several rows share: a row says <code>template: "templates/&lt;name&gt;.js#&lt;export&gt;"</code> plus <code>overrides:</code></td></tr>
+<tr><td><code>scripts/**/*.js</code></td><td>Behavior modules: <code>onSpawn(ctx)</code>, <code>update(ctx, dt)</code>, <code>onCollide(ctx, other, contact)</code>, <code>onArrive</code>…</td></tr>
+<tr><td><code>scripts/lib/data/*</code></td><td>Importable data (Warlords vendors Grudge catalogs here, see <a href="games-cdn.html">Games CDN</a>)</td></tr>
+<tr><td><code>scripts/ui.js</code></td><td>The HUD as HTML</td></tr>
+<tr><td><code>sim.js</code></td><td>The world&rsquo;s own program, one copy per room</td></tr>
+<tr><td><code>mods/&lt;name&gt;/…</code></td><td>Packaged feature sets (Bonefield: <code>mods/grudge-codex</code>, <code>mods/grudge-social</code>) <span class="tag obs">observed</span></td></tr>
+<tr><td><code>skills/&lt;name&gt;.md</code>, <code>design.md</code></td><td>Notes for the in-world builder; the game&rsquo;s one-page design and dated decisions</td></tr></table>
+<p><code>ctx</code> is the first argument of every hook and carries four scopes (<code>ctx.world</code>, <code>ctx.place</code>, <code>ctx.self</code>, <code>ctx.session</code>) and eight verbs (<code>spawn</code>, <code>destroy</code>, <code>getObject</code>/<code>query</code>, assignment, <code>attach</code>, <code>cross</code>, <code>emit</code>/<code>on</code>). Durable per-player data is <code>player.state.*</code>; shared is <code>ctx.world.state.*</code>; room-life only is <code>ctx.session.*</code>. Use <code>ctx.now()</code> and <code>ctx.random()</code>, never wall-clock time or <code>Math.random</code>.</p>
+<h2>3. How changes are built and pushed</h2>
+<p>There is <strong>no build step and no deploy</strong> for a Spawn world: the tree is the game.</p>
+<ol>
+<li><strong>Clone</strong> the world with the <code>clone</code> line from <code>/api/agent/v1/me</code>. The git credential helper reads the token from <code>SPAWN_TOKEN</code> or the token file, so nothing secret lands in the repo or its config.</li>
+<li><strong>Edit</strong> modules, yaml, rows. Binary art is <em>not</em> committed: upload it (<a href="spawn-cdn.html">Spawn CDN</a>) and commit the <code>cdn/…</code> name.</li>
+<li><strong>Preview</strong> without pushing: <code>spawn preview</code>.</li>
+<li><strong>Push to <code>main</code></strong>. The <code>remote:</code> lines are the engine&rsquo;s verdict: <code>engine: read it, no error</code>, or each fault by file and line. The push is live in the build room (<code>@dev</code>) in seconds.</li>
+<li><strong>Verify</strong> in the build room: open <code>…@dev</code>, or <code>spawn play --room dev &lt; script.js</code> (engine 7) to run checks as a player. In THC, tests lay obstacles at least 1.5 s before the player reaches them and use the build-room-only helper <code>thcDevTester(own)</code>.</li>
+<li><strong>Document in the same change</strong>: <code>README</code> and changelog, <code>AGENTS.md</code> for rules specific to the world.</li>
+<li><strong>Publish</strong> only on purpose: <code>spawn publish --notes "…"</code>.</li></ol>
+<ul class="tight"><li>The first line of a commit message shows in the creator&rsquo;s chat under the pusher&rsquo;s name; write it as one plain sentence about what changed for the player.</li>
+<li>Others write to <code>main</code> too (the in-world builder, other clones). Pull before you push; the server never force-pushes.</li>
+<li>Binary files in a push are refused by extension (<code>law.git.asset-kind</code>).</li></ul>
+<div class="note">The libs site itself follows the usual web flow instead: branch → pull request → merge to <code>main</code> → Vercel builds <code>dist/</code>.</div>
+</main><footer>Reference checked against sources on 2026-12-13. Source: <a href="https://github.com/MolochDaGod/grudge-game-core">MolochDaGod/grudge-game-core</a> (<code>public/docs</code>). No tokens, secrets or private endpoints are published here; environment variables are listed by name only.</footer></body></html>
