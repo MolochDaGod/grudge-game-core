@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Identity &amp; UUID system · Grudge Studio libs</title>
+<meta name="description" content="One canonical account id, &lt;code&gt;grudge_id&lt;/code&gt;, issued by Grudge ID. A Spawn account is linked to it through two stored aliases and never replaces it.">
+<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="docs.css"></head>
+<body><header class="top"><a class="brand" href="index.html">GRUDGE <span>libs</span> · reference</a>
+<nav><a href="index.html">Overview</a><a href="spawn-cdn.html">Spawn CDN</a><a href="environments.html">Environments</a><a href="modules.html">Behavior modules</a><a href="games-cdn.html">Grudge games CDN</a><a href="identity.html" aria-current="page">Identity & UUIDs</a><a href="sync-grd1.html">Sync & GRD1</a><a href="glossary.html">Glossary</a><a href="caveats.html">Caveats</a></nav></header>
+<main><h1>Identity &amp; UUID system</h1><p class="lead">One canonical account id, <code>grudge_id</code>, issued by Grudge ID. A Spawn account is linked to it through two stored aliases and never replaces it.</p>
+<p class="legend"><span class="tag ok">confirmed</span> read in source code or published docs · <span class="tag obs">observed</span> seen in a live response or a world file · <span class="tag unk">unconfirmed</span> not verified, treat with care</p>
+<h2>1. The model</h2>
+<table><tr><th>Name</th><th>What it is</th><th>Issued by</th><th>Role</th></tr>
+<tr><td><code>grudge_id</code></td><td>Canonical account id, shaped <code>GRUDGE_</code> + 12 upper-case hex characters (e.g. <code>GRUDGE_ABC123DEF456</code>)</td><td>Grudge ID (<code>id.grudge-studio.com</code>) / Grudge backend</td><td><strong>The</strong> account key. Owns the shared bag. <strong>Never overwritten once assigned.</strong></td></tr>
+<tr><td><code>spawn_user_id</code></td><td>The player&rsquo;s Spawn account id (the <code>sub</code> of the Spawn player token). Stored as text, up to 100 chars.</td><td>Spawn</td><td>Linked alias</td></tr>
+<tr><td><code>spawn_gid</code></td><td>Deterministic UUID v5 of <code>spawn_user_id</code> under a fixed Grudge namespace. 36 chars.</td><td>Computed (nobody &ldquo;issues&rdquo; it)</td><td>Linked alias; stable cross-game key; needs no database lookup to compute</td></tr>
+<tr><td>character UUID</td><td><code>characters.id</code>, one per hero per era</td><td>Grudge API</td><td>Play handoff only; <code>GRDG-…</code> is its display stamp</td></tr></table>
+<div class="note"><strong>Rule:</strong> aliases are stored <em>beside</em> <code>grudge_id</code> on the user row (columns <code>spawn_user_id</code>, <code>spawn_gid</code>). Any Spawn game resolves to the same <code>grudge_id</code>. <span class="tag ok">confirmed</span> (backend integration code and notes)</div>
+<h2>2. Deriving <code>spawn_gid</code></h2>
+<ul class="tight"><li>Algorithm: RFC 4122 <strong>UUID v5</strong> (SHA-1). <strong>Namespace</strong> <code>6f1c2a4e-7b0d-5e3a-9c41-6772756467e1</code>. <strong>Name</strong>: the Spawn user id, exactly as the string appears, UTF-8 encoded (no trimming, no lower-casing). <span class="tag ok">confirmed</span></li>
+<li>The same function exists in the backend (<code>generateSpawnGid</code>), in Grudge worlds (<code>grudgeId(userId)</code>) and as Python <code>uuid.uuid5(NS, uid)</code>, so every Grudge game agrees.</li>
+<li>Related namespaces used by the Bonefield world&rsquo;s helper: units <code>…-756e69747301</code>, items <code>…-6974656d7301</code>, assets <code>…-617373657401</code> (same prefix <code>6f1c2a4e-7b0d-5e3a-9c41-</code>). <span class="tag obs">observed</span></li></ul>
+<pre><code class="lang-js">// JavaScript (browser or Node 16+) – a tiny UUID v5 with no dependencies
+const NS = "6f1c2a4e-7b0d-5e3a-9c41-6772756467e1";
+async function spawnGid(spawnUserId) {
+  const ns = NS.replace(/-/g, "").match(/../g).map(h =&gt; parseInt(h, 16));
+  const name = Array.from(new TextEncoder().encode(spawnUserId));
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-1", new Uint8Array([...ns, ...name]))).slice(0, 16);
+  h[6] = (h[6] &amp; 0x0f) | 0x50;   // version 5
+  h[8] = (h[8] &amp; 0x3f) | 0x80;   // RFC 4122 variant
+  const x = [...h].map(v =&gt; v.toString(16).padStart(2, "0")).join("");
+  return x.slice(0,8)+"-"+x.slice(8,12)+"-"+x.slice(12,16)+"-"+x.slice(16,20)+"-"+x.slice(20);
+}</code></pre>
+<pre><code class="lang-python"># Python
+import uuid
+NS = uuid.UUID("6f1c2a4e-7b0d-5e3a-9c41-6772756467e1")
+print(uuid.uuid5(NS, "pa_example123"))   # 191b7384-9c01-5316-b624-bb895a4d77ca</code></pre>
+<p>Worked example (the id <code>pa_example123</code> is made up): <code>spawn_gid = 191b7384-9c01-5316-b624-bb895a4d77ca</code>. Checked on the box with both the Python call above and the Grudge world&rsquo;s JavaScript helper; they agree. Spawn player ids appear with a <code>pa_</code> prefix in Grudge world code; agent accounts use plain UUID ids. <span class="tag obs">observed</span></p>
+<h2>3. Verifying a Spawn player token</h2>
+<p>On Spawn 6.0 a server behavior cannot call out, and the HUD runs in a frame on a throwaway origin (no shared cookies or localStorage). So the <em>device</em> does the talking:</p>
+<ol>
+<li>The device asks Spawn for a signed token: <code>const token = await ctx.job("player:token")</code>. Its <code>sub</code> is the Spawn user id.</li>
+<li>A device-side job sends it to Grudge as <code>Authorization: Bearer &lt;token&gt;</code> over HTTPS (the Grudge API allows the <code>https://www.spawn.co</code> origin).</li>
+<li>The backend reads the JWT header, takes <code>kid</code>, and finds that key in Spawn&rsquo;s public key set: <code>https://www.spawn.co/api/.well-known/jwks.json</code> (RSA keys, <code>alg: RS256</code>, <code>use: sig</code>).</li>
+<li>It verifies the signature with <strong>RS256 only</strong>. Unknown <code>kid</code> → refresh the key set once, retry (key rotation). Key set cached for 1 hour; a stale cache is used if Spawn is briefly unreachable.</li>
+<li>It sets <code>spawn_user_id = sub</code> and computes <code>spawn_gid</code> (section 2).</li>
+<li>Link: look up a user by <code>spawn_user_id</code> <em>or</em> <code>spawn_gid</code>. Found → use that account (fill the Spawn aliases if missing). Not found → create a user with a new <code>grudge_id</code> and both aliases. <strong>An existing <code>grudge_id</code> is never replaced.</strong></li>
+<li>All later calls use the canonical <code>grudge_id</code>.</li></ol>
+<pre><code class="lang-js">// in a Spawn 6.0 world's HUD/device job
+const spawnToken = await ctx.job("player:token");
+// then POST it as a Bearer token to the Grudge backend (authenticated API; see Grudge ID)</code></pre>
+<p>No secret is involved: verification uses Spawn&rsquo;s <em>public</em> keys, and the namespace is a public constant. <span class="tag ok">confirmed</span> (backend <code>spawn-auth</code> module and integration notes; JWKS fetched live on 2026-12-13 and listed one RSA key).</p>
+<h2>4. Two flows</h2>
+<table><tr><th>First Spawn login</th><th>Existing Grudge player joins Spawn</th></tr>
+<tr><td>Spawn JWT → no match → new account <code>{grudge_id, spawn_user_id, spawn_gid}</code> → the player can sync across all Grudge games.</td><td>Account already has <code>grudge_id</code> → Spawn JWT links the aliases to it → progress stays and is now reachable from Spawn.</td></tr></table>
+<h2>5. Where else identity shows up</h2>
+<ul class="tight"><li><strong>Sign-in front door:</strong> <code>https://id.grudge-studio.com/login?redirect_uri=…</code> is a Cloudflare Worker gateway in front of the Grudge API; sites such as WCS send players there. <span class="tag ok">confirmed</span></li>
+<li><strong>Game APIs</strong> (<code>/api/characters?era=…</code>, <code>/api/account/inventory</code>) are authenticated player state and belong to the game host; they are not the ObjectStore <code>/api/v1</code> JSON.</li>
+<li>In a Spawn world a snapshot&rsquo;s <code>uid</code>/<code>gid</code> may carry the Spawn user id and its v5 UUID respectively, while the backend codec documents <code>uid</code> as the canonical <code>grudge_id</code>. <span class="tag unk">unconfirmed how the two are reconciled</span> See <a href="caveats.html">Caveats</a>.</li></ul>
+</main><footer>Reference checked against sources on 2026-12-13. Source: <a href="https://github.com/MolochDaGod/grudge-game-core">MolochDaGod/grudge-game-core</a> (<code>public/docs</code>). No tokens, secrets or private endpoints are published here; environment variables are listed by name only.</footer></body></html>

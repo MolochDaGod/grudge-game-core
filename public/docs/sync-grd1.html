@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Save sync rules &amp; the GRD1 save code · Grudge Studio libs</title>
+<meta name="description" content="How progress moves between Spawn worlds and other Grudge games without losing anything, and the exact byte format of a portable &lt;code&gt;GRD1.&lt;/code&gt; save code.">
+<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="docs.css"></head>
+<body><header class="top"><a class="brand" href="index.html">GRUDGE <span>libs</span> · reference</a>
+<nav><a href="index.html">Overview</a><a href="spawn-cdn.html">Spawn CDN</a><a href="environments.html">Environments</a><a href="modules.html">Behavior modules</a><a href="games-cdn.html">Grudge games CDN</a><a href="identity.html">Identity & UUIDs</a><a href="sync-grd1.html" aria-current="page">Sync & GRD1</a><a href="glossary.html">Glossary</a><a href="caveats.html">Caveats</a></nav></header>
+<main><h1>Save sync rules &amp; the GRD1 save code</h1><p class="lead">How progress moves between Spawn worlds and other Grudge games without losing anything, and the exact byte format of a portable <code>GRD1.</code> save code.</p>
+<p class="legend"><span class="tag ok">confirmed</span> read in source code or published docs · <span class="tag obs">observed</span> seen in a live response or a world file · <span class="tag unk">unconfirmed</span> not verified, treat with care</p>
+<h2>1. The portable snapshot</h2>
+<pre><code class="lang-json">{ "v": 1, "typ": "grudge-port",
+  "uid": "&lt;account id&gt;", "gid": "&lt;spawn_gid or other game id&gt;",
+  "at": 1765600000000,                  // ms since epoch; the clock for conflicts
+  "game": "bonefield",
+  "hero": { "race", "cls", "level", "xp", "forged" },
+  "gss":  { "level", "xp", "gold", "attrs", "origin", "stamps", "log" /* newest 8 */, "at", "born", ... },
+  "war":  { "bag": [], "equip": {}, "equip2": {}, "gold": 0, "stash": [] } }</code></pre>
+<h2>2. Sync rules</h2>
+<table><tr><th>Data</th><th>Arriving or pulling (automatic)</th><th>Importing a GRD1 code (explicit)</th></tr>
+<tr><td>Conflict clock</td><td colspan="2"><strong>Newest <code>at</code> wins.</strong> The snapshot with the higher timestamp replaces the other whole (backend merge); inside a world, <code>gss</code> is taken only if the incoming <code>at</code> is newer.</td></tr>
+<tr><td><code>gss</code> (level, xp, stamps…)</td><td>Taken if no local copy, or incoming <code>at</code> &gt; local <code>at</code></td><td>Taken if incoming <code>at</code> ≥ local <code>at</code></td></tr>
+<tr><td>Bag (<code>war.bag</code>, equip)</td><td><strong>Fill only when empty.</strong> A non-empty local bag is never touched.</td><td><strong>Overwritten</strong> by the code</td></tr>
+<tr><td>Stash (<code>war.stash</code>)</td><td><strong>Fill only when empty.</strong></td><td><strong>Overwritten</strong></td></tr>
+<tr><td>Hero (race, class, level, xp, forged)</td><td>Fills only fields that are still empty</td><td>Overwrites</td></tr>
+<tr><td>Gold</td><td colspan="2"><strong>One purse.</strong> It lives in two rows (<code>codex.gold</code> for the harbor and shops, <code>gss.gold</code> for studio verbs); writers keep both equal. If they differ on arrival, <strong>both become the larger</strong>, so neither visit is wiped. Always a whole number ≥ 0.</td></tr>
+<tr><td>Identity check</td><td colspan="2">A snapshot whose <code>uid</code> does not match the signed-in player is rejected (in a world: the player&rsquo;s id; in the backend: the authenticated account).</td></tr></table>
+<p><span class="tag ok">confirmed</span> against the Bonefield world&rsquo;s <code>grudge-port.js</code> / <code>purse.js</code> and the backend merge function.</p>
+<ul class="tight"><li>Compression happens <strong>only</strong> at export/import, never on the roughly 3-second live mirror (<code>player.state.gsync</code>).</li>
+<li>A Spawn player can arrive with a code in the link query (<code>port=</code>, <code>grd=</code>, <code>code=</code>, <code>grudge=</code> or <code>linkQuery</code>), which the world reads as <code>player.arrival.request.query</code>.</li></ul>
+<h2>2. GRD1 format</h2>
+<p>A GRD1 code is <code>GRD1.</code> followed by base64url of a <strong>frame</strong>. Everything is pure JavaScript (no <code>btoa</code>, <code>atob</code> or <code>CompressionStream</code>), so it runs in a device-side job or a plain Node test. <span class="tag ok">confirmed</span></p>
+<table><tr><th>Bytes</th><th>Meaning</th></tr>
+<tr><td>0–1</td><td>Magic <code>0x47 0x31</code> (&ldquo;G1&rdquo;)</td></tr>
+<tr><td>2</td><td>Version, currently <code>1</code></td></tr>
+<tr><td>3</td><td>Flags. bit 0 = payload is LZ77-compressed; 0 = raw UTF-8 JSON. (The encoder compresses only if that makes it shorter.)</td></tr>
+<tr><td>4–7</td><td>CRC-32 of the payload, <strong>little-endian</strong> (poly <code>0xEDB88320</code>, init <code>0xFFFFFFFF</code>, final xor <code>0xFFFFFFFF</code>)</td></tr>
+<tr><td>8…</td><td>Payload: the snapshot as UTF-8 JSON, LZ77-compressed when bit 0 is set</td></tr></table>
+<ul class="tight"><li><strong>base64url</strong>: alphabet <code>A–Z a–z 0–9 - _</code>, no padding. The decoder also accepts <code>+</code> and <code>/</code>.</li>
+<li><strong>LZ77</strong> (small): window 4095 bytes, minimum match 3, maximum 255. Tokens: <code>0, byte</code> = literal; <code>1, off_lo, off_hi(4 bits), len</code> = copy <code>len</code> bytes from <code>off</code> back (offset 12-bit, little-endian across two bytes). The decoder rejects a zero or too-far offset, a length &lt; 3, and an unknown token.</li>
+<li>Decoding fails (returns nothing) on a missing <code>GRD1.</code> prefix, a short frame, wrong magic or version, a CRC mismatch, bad LZ77 or JSON, or <code>typ !== "grudge-port"</code> / <code>v !== 1</code>.</li></ul>
+<h3>A real code</h3>
+<pre><code class="lang-text">GRD1.RzEBAD5X0g57InYiOjEsInR5cCI6ImdydWRnZS1wb3J0IiwidWlkIjoicGFfZXhhbXBsZTEyMyIsImdpZCI6IjE5MWI3Mzg0LTljMDEtNTMxNi1iNjI0LWJiODk1YTRkNzdjYSIsImF0IjoxNzY1NjAwMDAwMDAwLCJnYW1lIjoiYm9uZWZpZWxkIiwiaGVybyI6eyJyYWNlIjoiaHVtYW4iLCJjbHMiOiJ3YXJyaW9yIiwibGV2ZWwiOjMsInhwIjoxMjAsImZvcmdlZCI6dHJ1ZX0sImdzcyI6bnVsbCwid2FyIjp7ImJhZyI6W10sImVxdWlwIjp7fSwiZ29sZCI6NTAsInN0YXNoIjpbXX19</code></pre>
+<p>Produced by the Bonefield encoder from a made-up snapshot (<code>uid</code> <code>pa_example123</code>, human warrior, level 3, 50 gold). The first 8 bytes decode to <code>47 31 01 00 3e 57 d2 0e</code>: magic, version 1, flags 0 (too small to compress), CRC <code>0x0ed2573e</code>. Decoding returns the original JSON.</p>
+<h3>Reference decoder</h3>
+<pre><code class="lang-js">const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+function b64urlDecode(s) {
+  const out = []; let buf = 0, bits = 0;
+  for (const ch of s.replace(/[\s=]+/g, "").replace(/\+/g, "-").replace(/\//g, "_")) {
+    const v = B64.indexOf(ch); if (v &lt; 0) return null;
+    buf = (buf &lt;&lt; 6) | v; bits += 6;
+    if (bits &gt;= 8) { bits -= 8; out.push((buf &gt;&gt; bits) &amp; 255); }
+  }
+  return out;
+}
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (const b of bytes) { c ^= b; for (let k = 0; k &lt; 8; k++) c = (c &amp; 1) ? (0xedb88320 ^ (c &gt;&gt;&gt; 1)) : (c &gt;&gt;&gt; 1); }
+  return (c ^ 0xffffffff) &gt;&gt;&gt; 0;
+}
+function lzDecompress(src) {
+  const out = []; let i = 0;
+  while (i &lt; src.length) {
+    const op = src[i++];
+    if (op === 0) { if (i &gt;= src.length) return null; out.push(src[i++]); }
+    else if (op === 1) {
+      if (i + 2 &gt;= src.length) return null;
+      const off = src[i] | ((src[i + 1] &amp; 15) &lt;&lt; 8); i += 2;
+      const len = src[i++];
+      if (!off || off &gt; out.length || len &lt; 3) return null;
+      for (let k = 0; k &lt; len; k++) out.push(out[out.length - off]);
+    } else return null;
+  }
+  return out;
+}
+function decodeGRD1(code) {
+  if (!code.startsWith("GRD1.")) return null;
+  const f = b64urlDecode(code.slice(5));
+  if (!f || f.length &lt; 8 || f[0] !== 0x47 || f[1] !== 0x31 || f[2] !== 1) return null;
+  const crc = (f[4] | (f[5] &lt;&lt; 8) | (f[6] &lt;&lt; 16) | (f[7] &lt;&lt; 24)) &gt;&gt;&gt; 0;
+  const payload = f.slice(8);
+  if (crc32(payload) !== crc) return null;
+  const raw = (f[3] &amp; 1) ? lzDecompress(payload) : payload;
+  if (!raw) return null;
+  const body = JSON.parse(new TextDecoder().decode(new Uint8Array(raw)));
+  return body &amp;&amp; body.typ === "grudge-port" &amp;&amp; body.v === 1 ? body : null;
+}</code></pre>
+<p><span class="tag obs">observed</span> This decoder is the world&rsquo;s algorithm with the UTF-8 step replaced by <code>TextDecoder</code>; it was run against the code above and returned the original JSON.</p>
+</main><footer>Reference checked against sources on 2026-12-13. Source: <a href="https://github.com/MolochDaGod/grudge-game-core">MolochDaGod/grudge-game-core</a> (<code>public/docs</code>). No tokens, secrets or private endpoints are published here; environment variables are listed by name only.</footer></body></html>

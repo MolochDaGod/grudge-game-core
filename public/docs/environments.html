@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Environments, rooms &amp; config · Grudge Studio libs</title>
+<meta name="description" content="Which Spawn engine a world runs, where its code runs (build room vs published), how to reach it, and the environment/config &lt;em&gt;names&lt;/em&gt; the Grudge services use.">
+<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="docs.css"></head>
+<body><header class="top"><a class="brand" href="index.html">GRUDGE <span>libs</span> · reference</a>
+<nav><a href="index.html">Overview</a><a href="spawn-cdn.html">Spawn CDN</a><a href="environments.html" aria-current="page">Environments</a><a href="modules.html">Behavior modules</a><a href="games-cdn.html">Grudge games CDN</a><a href="identity.html">Identity & UUIDs</a><a href="sync-grd1.html">Sync & GRD1</a><a href="glossary.html">Glossary</a><a href="caveats.html">Caveats</a></nav></header>
+<main><h1>Environments, rooms &amp; config</h1><p class="lead">Which Spawn engine a world runs, where its code runs (build room vs published), how to reach it, and the environment/config <em>names</em> the Grudge services use.</p>
+<p class="legend"><span class="tag ok">confirmed</span> read in source code or published docs · <span class="tag obs">observed</span> seen in a live response or a world file · <span class="tag unk">unconfirmed</span> not verified, treat with care</p>
+<h2>1. Two engines</h2>
+<p>The account&rsquo;s world list (<code>GET /api/agent/v1/me</code> → <code>worlds[].engine</code>) tells them apart. Both report <code>era: "6.0"</code>, so <code>era</code> is <em>not</em> the discriminator.</p>
+<table><tr><th></th><th>Spawn 7</th><th>Spawn 6</th></tr>
+<tr><th><code>engine</code> field</th><td><code>{ core: 2, semver: null }</code>; <code>world.config.yaml</code> has <code>engine: { core: 2 }</code></td><td><code>{ semver: "6.0.0", git: "https://git.spawn.co/engine/6.0.0.git" }</code>; clone has <code>.spawn/engine.yaml</code> pinning it</td></tr>
+<tr><th>The tree is</th><td>Typed fields and tools: <code>world.yml</code> (tool order), <code>name.js</code> (schema + <code>step</code>), <code>folder/name.js</code> (a property), <code>name.yml</code> (things), <code>you.yml</code> (per-player)</td><td>three.js-style rows: <code>places/&lt;place&gt;/cells/x&lt;cx&gt;z&lt;cz&gt;.scene</code>, <code>templates/*.js</code>, <code>scripts/**/*.js</code> hooks, <code>scripts/ui.js</code> HUD, <code>sim.js</code></td></tr>
+<tr><th>Guide</th><td><code>AGENTS.md</code> names <code>spawn</code> (verbs) and <code>spawn ref</code> (the page the game is written from). The docs door answers <code>spawn7_game</code>.</td><td><code>AGENTS.md</code> plus the docs door <code>…/agent/docs?section=…</code>; the engine repo is cloned into the gitignored <code>.spawn/engine</code></td></tr>
+<tr><th>Grudge worlds</th><td>THC da Streetz (<code>@racalvin/thc-da-streetz</code>), terrain-grudges, grudge-lords, game-18</td><td>Grudge Warlords (<code>@racalvin/grudge-warlords</code>), Bonefield, Betta Warlords Abyssia, Armada, and others</td></tr></table>
+<p><span class="tag ok">confirmed</span> from <code>/api/agent/v1/me</code>, each world&rsquo;s <code>AGENTS.md</code> and <code>llms.txt</code> (&ldquo;a row in <code>me</code> whose engine names a core is a Spawn 7 game&rdquo;).</p>
+<h2>2. Rooms: build room (<code>@dev</code>) vs published</h2>
+<table><tr><th>Where</th><th>What runs there</th><th>How you get there</th></tr>
+<tr><td><strong>Build room</strong>, <code>@dev</code></td><td>What <code>main</code> holds right now. A push reaches every room open on <code>main</code> with no build and no deploy, usually in seconds.</td><td><code>git push</code> to <code>main</code>. Browse it at <code>https://www.spawn.co/@&lt;owner&gt;/&lt;world&gt;@dev</code> (every world has one).</td></tr>
+<tr><td><strong>Published</strong> (players)</td><td>The version last published, until the next publish.</td><td><code>spawn publish --notes "what players will notice"</code> or <code>POST https://www.spawn.co/api/games/{appId}/publish</code>. <strong>A push never publishes.</strong></td></tr>
+<tr><td><strong>Preview</strong></td><td>Your working tree in a room of its own; no push; saves reload live.</td><td><code>spawn preview</code> inside a clone.</td></tr>
+<tr><td><strong>Agent play</strong></td><td>A scripted player: alone on your last save, or seated in the build room.</td><td><code>spawn play [&lt;script&gt;]</code> · <code>spawn play --room dev</code>. Build-room plays run on Spawn GPU boxes: capped at 100 per 7 days.</td></tr></table>
+<ul class="tight"><li>The page marks <code>&lt;html&gt;</code> with class <code>spawn-world-shown</code> once the world is drawn; a script-driven browser signs in with <code>POST /api/agent/v1/login-link {"next":"/@owner/world@dev"}</code> (one-use URL).</li>
+<li>The server never force-pushes. A push behind another hand&rsquo;s commit is refused (<code>law.git.not-a-descendant</code>): pull, rebase, push again.</li>
+<li>Read a live room without a browser: <code>GET …/agent/rooms</code>, <code>…/agent/logs</code>, <code>POST …/agent/exec</code> (read-only JS; <code>409 no_live_room</code> if nobody is in it).</li></ul>
+<pre><code class="lang-sh"># the Spawn client reads the token from the environment or its file; it is never printed
+export SPAWN_TOKEN_FILE=~/.spawn/token    
+git clone &lt;the "clone" line from /api/agent/v1/me, run as it stands&gt;
+cd &lt;world&gt; &amp;&amp; cat AGENTS.md
+spawn            # engine 7: lists this game's verbs;  spawn ref: the page the game is written from
+git push origin main     # live in the build room; publishing is a separate step</code></pre>
+<h2>3. Environment and config names</h2>
+<div class="note warn"><strong>Names only.</strong> Values are never published and never committed. Each host keeps its own: Vercel project settings, Cloudflare Worker vars/secrets, Railway variables, and the Spawn client&rsquo;s token file.</div>
+<table><tr><th>Where</th><th>Names</th><th>Status</th></tr>
+<tr><td>Spawn client</td><td><code>SPAWN_TOKEN</code>, <code>SPAWN_TOKEN_FILE</code>, <code>SPAWN_ORIGIN</code> (the site, via <code>--origin</code>)</td><td><span class="tag ok">confirmed</span> (<code>spawn --help</code>)</td></tr>
+<tr><td>Grudge backend: core</td><td><code>DATABASE_URL</code>, <code>PORT</code>, <code>NODE_ENV</code>, <code>JWT_SECRET</code>, <code>CORS_ORIGINS</code>, <code>FRONTEND_URL</code></td><td><span class="tag ok">confirmed</span> (<code>.env.example</code>)</td></tr>
+<tr><td>Grudge backend: sign-in providers</td><td><code>DISCORD_CLIENT_ID</code>, <code>DISCORD_CLIENT_SECRET</code>, <code>DISCORD_REDIRECT_URI</code>, <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>GOOGLE_REDIRECT_URI</code>, <code>GITHUB_CLIENT_ID</code>, <code>GITHUB_CLIENT_SECRET</code>, <code>GITHUB_REDIRECT_URI</code></td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td>Grudge backend: storage &amp; CDN</td><td><code>R2_ACCOUNT_ID</code>, <code>R2_S3_ENDPOINT</code>, <code>R2_ACCESS_KEY_ID</code>, <code>R2_SECRET_ACCESS_KEY</code>, <code>R2_BUCKET</code>, <code>R2_PUBLIC_URL</code>, <code>R2_DEV_URL</code>, <code>ASSET_CDN_BASE</code>, <code>CF_API_TOKEN</code>, <code>CF_D1_DATABASE_ID</code>, <code>CLOUDFLARE_TUNNEL_TOKEN</code></td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td>Grudge backend: integrations</td><td><code>CROSSMINT_API_KEY</code>, <code>CROSSMINT_BASE_URL</code>, <code>CROSSMINT_COLLECTION_CHARACTERS</code>, <code>CROSSMINT_COLLECTION_ISLANDS</code>, <code>GEMINI_API_KEY</code>, <code>PUTER_API_TOKEN</code></td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td>Spawn link</td><td><em>No Spawn secret is needed.</em> Player tokens are verified with Spawn&rsquo;s public JWKS; the UUID namespace is a public constant. See <a href="identity.html">Identity</a>.</td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td>Grudge ID gateway (Cloudflare Worker)</td><td><code>UPSTREAM</code> (the Grudge API origin it proxies to), <code>PUBLIC_HOST</code></td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td>Character studio build</td><td><code>VITE_ASSET_BASE</code> (asset host for baked clips), <code>PORT</code> and <code>BASE_PATH</code> (read by the Vite config even for a build)</td><td><span class="tag ok">confirmed</span> (README, DEPLOY.md)</td></tr>
+<tr><td>This site (<code>@grudge/game-core</code>)</td><td>None at build time. At runtime, call <code>configureCdn(cdnBase, objectStoreBase?)</code>.</td><td><span class="tag ok">confirmed</span></td></tr></table>
+<h2>4. Where each surface deploys</h2>
+<table><tr><th>Surface</th><th>Deploy</th><th>Status</th></tr>
+<tr><td>Spawn worlds</td><td><code>git push</code> to <code>main</code> on <code>git.spawn.co</code> → build room; <code>spawn publish</code> → players</td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td><code>libs.grudge-studio.com</code></td><td>Vercel project <code>grudge-game-core</code>; <code>npm run build</code> → <code>dist/</code></td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td><code>wcs.grudge-studio.com</code></td><td>Cloudflare Pages project <code>grudge-wcs</code>: <code>npm run build</code> then <code>wrangler pages deploy dist --project-name grudge-wcs</code></td><td><span class="tag ok">confirmed</span> (README)</td></tr>
+<tr><td><code>id.grudge-studio.com</code></td><td>Cloudflare Worker <code>grudge-identity-api</code> (route <code>id.grudge-studio.com/*</code>) proxying to the Grudge API on Railway; <code>wrangler deploy</code></td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td>Grudge API / backend</td><td>Railway</td><td><span class="tag ok">confirmed</span></td></tr>
+<tr><td><code>info.</code> / <code>objectstore.grudge-studio.com</code></td><td>The ObjectStore repo&rsquo;s <code>vercel.json</code> aliases both hosts; its README calls the <code>objectstore</code> host the catalog Worker</td><td><span class="tag unk">unconfirmed which serves which</span></td></tr>
+<tr><td><code>character.grudge-studio.com</code></td><td>The repo has a root <code>vercel.json</code> for the character-viewer build and its docs also describe Cloudflare Pages</td><td><span class="tag unk">unconfirmed which is live</span></td></tr></table>
+</main><footer>Reference checked against sources on 2026-12-13. Source: <a href="https://github.com/MolochDaGod/grudge-game-core">MolochDaGod/grudge-game-core</a> (<code>public/docs</code>). No tokens, secrets or private endpoints are published here; environment variables are listed by name only.</footer></body></html>

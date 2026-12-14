@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Glossary · Grudge Studio libs</title>
+<meta name="description" content="Terms used across this reference.">
+<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="docs.css"></head>
+<body><header class="top"><a class="brand" href="index.html">GRUDGE <span>libs</span> · reference</a>
+<nav><a href="index.html">Overview</a><a href="spawn-cdn.html">Spawn CDN</a><a href="environments.html">Environments</a><a href="modules.html">Behavior modules</a><a href="games-cdn.html">Grudge games CDN</a><a href="identity.html">Identity & UUIDs</a><a href="sync-grd1.html">Sync & GRD1</a><a href="glossary.html" aria-current="page">Glossary</a><a href="caveats.html">Caveats</a></nav></header>
+<main><h1>Glossary</h1><p class="lead">Terms used across this reference.</p>
+<p class="legend"><span class="tag ok">confirmed</span> read in source code or published docs · <span class="tag obs">observed</span> seen in a live response or a world file · <span class="tag unk">unconfirmed</span> not verified, treat with care</p>
+<table><tr><th>Term</th><th>Meaning</th></tr>
+<tr><td><strong>@dev / build room</strong></td><td>The room that always runs what <code>main</code> holds; reachable at <code>https://www.spawn.co/@owner/world@dev</code>. Publishing is separate.</td></tr>
+<tr><td><strong>assets door</strong></td><td><code>https://www.spawn.co/api/sdk/v1/{worldId}/assets/{name}</code>, where a world&rsquo;s files are uploaded.</td></tr>
+<tr><td><strong>cdn/ name</strong></td><td>How world code refers to a stored file: <code>cdn/&lt;name&gt;</code> (engine 7) or <code>/cdn/&lt;name&gt;</code> (engine 6).</td></tr>
+<tr><td><strong>content-addressed</strong></td><td>Named by the hash of the bytes: <code>value.&lt;sha256&gt;.&lt;ext&gt;</code>.</td></tr>
+<tr><td><strong>core 2 / semver 6.0.0</strong></td><td>The <code>engine</code> values that mark a Spawn 7 and a Spawn 6 world.</td></tr>
+<tr><td><strong>era (Grudge)</strong></td><td>One of <code>warlords</code>, <code>nexus</code>, <code>voxel</code>, <code>armada</code>: a game line with its own render pipeline and four hero slots per account.</td></tr>
+<tr><td><strong>gid / spawn_gid</strong></td><td>UUID v5 of the Spawn user id under namespace <code>6f1c2a4e-7b0d-5e3a-9c41-6772756467e1</code>.</td></tr>
+<tr><td><strong>GRD1</strong></td><td>Portable save code: <code>GRD1.</code> + base64url of <code>[0x47,0x31,ver,flags,crc32 LE]</code> + (LZ77) JSON.</td></tr>
+<tr><td><strong>grudge_id</strong></td><td>Canonical account id (<code>GRUDGE_…</code>) from Grudge ID. Never replaced.</td></tr>
+<tr><td><strong>GRDG-…</strong></td><td>A hero&rsquo;s display stamp. Not an id to join on.</td></tr>
+<tr><td><strong>grudge6</strong></td><td>The Warlords modular character kit/pipeline (race kits, equipment meshes, baked clips).</td></tr>
+<tr><td><strong>GSS</strong></td><td>The Grudge Social/Studio state card carried in a snapshot (<code>gss</code>).</td></tr>
+<tr><td><strong>ICON- / SKIL- / VFX- / HERO- / EQIP- / ITEM-</strong></td><td>Catalog id families on the Grudge CDN side. See <a href="games-cdn.html">Games CDN</a>.</td></tr>
+<tr><td><strong>JWKS</strong></td><td>Spawn&rsquo;s public signing keys at <code>https://www.spawn.co/api/.well-known/jwks.json</code>.</td></tr>
+<tr><td><strong>player:token</strong></td><td>The Spawn-signed JWT a device gets with <code>ctx.job("player:token")</code>; <code>sub</code> = Spawn user id.</td></tr>
+<tr><td><strong>purse</strong></td><td>The single gold balance kept in two rows in lockstep.</td></tr>
+<tr><td><strong>tool / property / thing</strong></td><td>Engine 7: a <code>step</code> module / a typed field module / an object in the world.</td></tr>
+<tr><td><strong>ObjectStore</strong></td><td>Grudge&rsquo;s definitions API (weapons, items, icons…), JSON at <code>/api/v1/:name.json</code>.</td></tr>
+<tr><td><strong>R2</strong></td><td>Cloudflare object storage behind <code>assets.grudge-studio.com</code>.</td></tr>
+<tr><td><strong>WCS</strong></td><td>Warlord Crafting Suite, at <code>wcs.grudge-studio.com</code>.</td></tr></table>
+</main><footer>Reference checked against sources on 2026-12-13. Source: <a href="https://github.com/MolochDaGod/grudge-game-core">MolochDaGod/grudge-game-core</a> (<code>public/docs</code>). No tokens, secrets or private endpoints are published here; environment variables are listed by name only.</footer></body></html>
